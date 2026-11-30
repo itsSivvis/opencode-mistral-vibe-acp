@@ -2,7 +2,7 @@ import { Model, Plugin, Provider } from "@opencode/plugin"
 import { Schema } from "effect"
 import { ID, PACKAGE, VibeAcpModel } from "./src/model.js"
 import { EMPTY, Catalog } from "./src/catalog.js"
-import { connect, probe, shutdown } from "./src/agent.js"
+import { connect, probe, release, retain } from "./src/agent.js"
 
 // Official Mistral API prices in USD per 1M tokens (mistral.ai/pricing, models.dev
 // provider "mistral"). Vibe bills the workspace balance / abo credits at these
@@ -32,6 +32,7 @@ export default Plugin.define({
   id: "opencode.provider.mistral-vibe-acp",
   async setup(ctx) {
     if (ctx.location.workspaceID !== undefined) return
+    retain()
     const id = Provider.ID.make(ID)
     const saved = Catalog.safeParse(await ctx.storage.get("catalog"))
     let catalog = saved.success ? saved.data : EMPTY
@@ -110,7 +111,7 @@ export default Plugin.define({
     await refresh()
     return async () => {
       abort.abort()
-      shutdown()
+      release()
       await events
     }
   },

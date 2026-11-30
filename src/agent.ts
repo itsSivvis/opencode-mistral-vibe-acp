@@ -29,8 +29,26 @@ export async function locate(): Promise<string> {
 
 export const cwd = () => process.env.OPENCODE_VIBE_ACP_CWD ?? process.cwd()
 
-let current: { connection: AcpConnection; env: string } | undefined
-let starting: Promise<AcpConnection> | undefined
+// OpenCode evaluates plugin files once per plugin instance, so plain module
+// state would give every instance its own agent process (observed: four
+// concurrent vibe-acp processes after one /connect). Hoist the shared
+// connection and its refcount to globalThis instead: one process no matter
+// how often the plugin was loaded, stopped only when the last instance goes.
+type Store = { current?: { connection: AcpConnection; env: string }; starting?: Promise<AcpConnection>; refs: number }
+const store: Store = ((globalThis as { __mistralVibeAcp?: Store }).__mistralVibeAcp ??= { refs: 0 })
+
+/** Register a plugin instance using the shared agent connection. */
+export function retain() {
+  store.refs++
+}
+
+/** Unregister an instance; the process stops once the last one is gone. */
+export function release() {
+  if (--store.refs <= 0) {
+    store.refs = 0
+    shutdown()
+  }
+}
 
 /**
  * The persistent agent connection. One `vibe-acp` process serves all sessions;
@@ -40,29 +58,30 @@ let starting: Promise<AcpConnection> | undefined
  */
 export async function connect(signal: AbortSignal): Promise<AcpConnection> {
   const env = JSON.stringify(process.env)
-  if (current && current.connection.alive && current.env === env) return current.connection
-  current?.connection.kill()
-  current = undefined
+  if (store.current && store.current.connection.alive && store.current.env === env) return store.current.connection
+  store.current?.connection.kill()
+  store.current = undefined
   try {
-    if (!starting) {
-      starting = (async () => {
+    if (!store.starting) {
+      store.starting = (async () => {
         const connection = new AcpConnection(await locate())
         await connection.start(signal)
         return connection
       })()
     }
-    const connection = await starting
-    current = { connection, env }
+    const connection = await store.starting
+    store.current = { connection, env }
     return connection
   } finally {
-    starting = undefined
+    store.starting = undefined
   }
 }
 
 /** Stop the agent process, e.g. when the plugin is disposed or reloaded. */
 export function shutdown() {
-  current?.connection.kill()
-  current = undefined
+  store.current?.connection.kill()
+  store.current = undefined
+  store.starting = undefined
 }
 
 /**
