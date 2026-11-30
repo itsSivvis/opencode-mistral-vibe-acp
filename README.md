@@ -35,8 +35,10 @@ Alternatively, add the GitHub package to your global
 
 Then `/connect` → **Mistral Vibe (ACP)** → **Use Vibe login**, and select a
 model in `/models`, for example `mistral-vibe-acp/mistral-medium-3.5#high`.
-Reconnect to refresh the inventory after changing Vibe's user model
-configuration. `/reload` reloads the plugin configuration.
+Every display name carries an **(ACP)** suffix so the fallback stays
+distinguishable from the bridge plugin's models. Reconnect to refresh the
+inventory after changing Vibe's user model configuration. `/reload` reloads
+the plugin configuration.
 
 ### Model discovery and refresh
 

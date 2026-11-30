@@ -40,7 +40,9 @@ export default Plugin.define({
         info: { ...Provider.Info.empty(id), name: "Mistral Vibe (ACP)", package: `aisdk:${PACKAGE}` },
         models: catalog.models.map((model) => ({
           ...Model.Info.default(id, Model.ID.make(model.id)),
-          name: model.name,
+          // The bridge plugin may list the same model under the same display
+          // name; the (ACP) suffix keeps the fallback identifiable in /models.
+          name: `${model.name} (ACP)`,
           enabled: true,
           capabilities: {
             // The ACP agent runs its own tool loop, which this transport keeps
