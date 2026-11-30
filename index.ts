@@ -11,9 +11,11 @@ import { connect, probe, release, retain } from "./src/agent.js"
 const API_PRICES: Record<string, { input: number; output: number; cache: { read: number; write: number } }> = {
   "mistral-large-4-0": { input: 0.7, output: 2.1, cache: { read: 0.07, write: 0 } },
   "mistral-medium-latest": { input: 1.5, output: 7.5, cache: { read: 0.15, write: 0 } },
+  "mistral-medium-3.5": { input: 1.5, output: 7.5, cache: { read: 0.15, write: 0 } },
   "zai-glm-5-3": { input: 1.4, output: 4.4, cache: { read: 0.14, write: 0 } },
   "zai-glm-5-3-flash": { input: 0.15, output: 0.5, cache: { read: 0.03, write: 0 } },
   "zai-glm-5-3-flash-vibe-free": { input: 0, output: 0, cache: { read: 0, write: 0 } },
+  "deepseek-v4-1-flash-1017": { input: 0.3, output: 1.2, cache: { read: 0.007, write: 0 } },
 }
 
 const apiCost = (modelID: string): Model.Cost[] => {
