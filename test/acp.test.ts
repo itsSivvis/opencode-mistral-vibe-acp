@@ -82,3 +82,38 @@ test("agent errors carry their message", async () => {
   const session = await connection.sessionNew("/tmp")
   expect(connection.prompt(session.sessionId, [{ type: "text", text: "Hi" }], () => {})).rejects.toThrow("vibe --setup")
 })
+
+test("probe discovers per-model thinking levels and restores the active model", async () => {
+  const { probe } = await import("../src/agent.js")
+  const { Catalog } = await import("../src/catalog.js")
+  const connection = agent()
+  await connection.start()
+  const catalog = Catalog.parse(await probe(connection, new AbortController().signal))
+  expect(catalog.models).toEqual([
+    {
+      id: "mistral-medium-3.5",
+      name: "Mistral Medium 3.5",
+      description: "mistral-vibe-cli-latest",
+      thinking: [
+        { id: "off", name: "Off" },
+        { id: "high", name: "High" },
+      ],
+    },
+    {
+      id: "deepseek-v4-1-flash-1017",
+      name: "DeepSeek V4.1 Flash (Mistral Hosted)",
+      thinking: [
+        { id: "none", name: "None" },
+        { id: "low", name: "Low" },
+        { id: "high", name: "High" },
+        { id: "xhigh", name: "Xhigh" },
+        { id: "max", name: "Max" },
+      ],
+    },
+  ])
+  // The probe must have switched the session back to the user's active model,
+  // because the selection persists in Vibe's user configuration.
+  const after = await connection.sessionNew("/tmp")
+  expect(after.configOptions?.find((option) => option.id === "model")?.currentValue).toBe("mistral-medium-3.5")
+  await connection.closeSession(after.sessionId)
+})

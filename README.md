@@ -42,12 +42,25 @@ the plugin configuration.
 
 ### Model discovery and refresh
 
-The ACP agent exposes the models configured in Vibe's user model configuration
-(plus its thinking levels) as session config options. The plugin reads them
-with a throwaway session when the connection loads, reloads or reconnects —
-no model call is made, so probing is free. The live catalog of the direct
-bridge has more models; this provider is intentionally limited to what
-`vibe-acp` itself offers.
+The ACP agent exposes its model inventory as a session config option. By
+default that is only the model in Vibe's user configuration; set
+
+```toml
+experimental_enable_model_catalog = true
+```
+
+in `~/.vibe/config.toml` to have the agent load Vibe's curated online catalog
+(cached per account), which contributes the full Mistral-hosted lineup
+including third-party models like DeepSeek V4.1 Flash.
+
+The plugin reads the inventory with a throwaway session when the connection
+loads, reloads or reconnects — no model call is made, so probing is free.
+Thinking levels differ per model and are only visible once the agent's active
+model switched, so the probe walks every model and restores the user's active
+model afterwards: a model selection persists in Vibe's user configuration, and
+the probe must not leave a different default behind. The same applies at
+request time — selecting an ACP model changes Vibe's global default model,
+which is inherent to `vibe-acp`'s config option mechanism.
 
 ## Architecture
 

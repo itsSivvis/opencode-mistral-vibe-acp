@@ -53,7 +53,7 @@ export default Plugin.define({
             input: catalog.images ? ["text", "image"] : ["text"],
             output: ["text"],
           },
-          variants: catalog.thinking.map((option) => ({
+          variants: model.thinking.map((option) => ({
             id: Model.VariantID.make(option.id),
             settings: { thinking: option.id },
           })),

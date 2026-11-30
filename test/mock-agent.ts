@@ -23,39 +23,55 @@ const send = (message: unknown) => process.stdout.write(JSON.stringify(message) 
 const reply = (id: number, result: unknown) => send({ jsonrpc: "2.0", id, result })
 const fail = (id: number, message: string) => send({ jsonrpc: "2.0", id, error: { code: -32000, message } })
 
-const configOptions = [
-  {
-    id: "mode",
-    name: "Session Mode",
-    category: "mode",
-    type: "select",
-    currentValue: "accept-edits",
-    options: [
-      { value: "ask", name: "Ask" },
-      { value: "accept-edits", name: "Accept Edits" },
-      { value: "auto-approve", name: "Auto Approve" },
-    ],
-  },
-  {
-    id: "model",
-    name: "Model",
-    category: "model",
-    type: "select",
-    currentValue: "mistral-medium-3.5",
-    options: [{ value: "mistral-medium-3.5", name: "Mistral Medium 3.5", description: "mistral-vibe-cli-latest" }],
-  },
-  {
-    id: "thinking",
-    name: "Thinking",
-    category: "thinking",
-    type: "select",
-    currentValue: "high",
-    options: [
-      { value: "off", name: "Off" },
-      { value: "high", name: "High" },
-    ],
-  },
-]
+const configOptions = (sessionId: string) => {
+  const model = config.get(sessionId)?.get("model") ?? "mistral-medium-3.5"
+  const thinking =
+    model === "mistral-medium-3.5"
+      ? [
+          { value: "off", name: "Off" },
+          { value: "high", name: "High" },
+        ]
+      : [
+          { value: "none", name: "None" },
+          { value: "low", name: "Low" },
+          { value: "high", name: "High" },
+          { value: "xhigh", name: "Xhigh" },
+          { value: "max", name: "Max" },
+        ]
+  return [
+    {
+      id: "mode",
+      name: "Session Mode",
+      category: "mode",
+      type: "select",
+      currentValue: "accept-edits",
+      options: [
+        { value: "ask", name: "Ask" },
+        { value: "accept-edits", name: "Accept Edits" },
+        { value: "auto-approve", name: "Auto Approve" },
+      ],
+    },
+    {
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select",
+      currentValue: model,
+      options: [
+        { value: "mistral-medium-3.5", name: "Mistral Medium 3.5", description: "mistral-vibe-cli-latest" },
+        { value: "deepseek-v4-1-flash-1017", name: "DeepSeek V4.1 Flash (Mistral Hosted)" },
+      ],
+    },
+    {
+      id: "thinking",
+      name: "Thinking",
+      category: "thinking",
+      type: "select",
+      currentValue: "high",
+      options: thinking,
+    },
+  ]
+}
 
 const update = (sessionId: string, body: Record<string, unknown>) =>
   send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: body } })
@@ -158,12 +174,16 @@ function dispatch(message: {
     if (method === "session/new") {
       const sessionId = `s-${++nextSession}`
       config.set(sessionId, new Map())
-      return reply(id!, { sessionId, modes: { currentModeId: "accept-edits" }, configOptions })
+      return reply(id!, {
+        sessionId,
+        modes: { currentModeId: "accept-edits" },
+        configOptions: configOptions(sessionId),
+      })
     }
     if (method === "session/set_config_option") {
       const sessionId = params!.sessionId as string
       config.get(sessionId)?.set(params!.configId as string, params!.value as string)
-      return reply(id!, { configOptions })
+      return reply(id!, { configOptions: configOptions(sessionId) })
     }
     if (method === "session/prompt") {
       handlePrompt(id!, params as { sessionId?: string }).catch((error: unknown) =>

@@ -16,9 +16,11 @@ export const Catalog = z.object({
       id: z.string(),
       name: z.string(),
       description: z.string().optional(),
+      // Thinking levels as the agent reports them for this model; models may
+      // differ (e.g. DeepSeek offers none/low/high/xhigh/max, Mistral off/high).
+      thinking: z.array(z.object({ id: z.string(), name: z.string() })),
     }),
   ),
-  thinking: z.array(z.object({ id: z.string(), name: z.string() })),
 })
 export type Catalog = z.infer<typeof Catalog>
 
@@ -27,7 +29,6 @@ export const EMPTY: Catalog = {
   agent: { name: "mistral-vibe", title: "Mistral Vibe", version: "" },
   images: false,
   models: [],
-  thinking: [],
 }
 
 export const select = (options: unknown, id: string) => {

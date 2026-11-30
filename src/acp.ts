@@ -137,7 +137,11 @@ export class AcpConnection {
   }
 
   async setConfig(sessionId: string, configId: string, value: string, signal?: AbortSignal) {
-    await this.request("session/set_config_option", { sessionId, configId, value }, { timeout: 30_000, signal })
+    return (await this.request(
+      "session/set_config_option",
+      { sessionId, configId, value },
+      { timeout: 30_000, signal },
+    )) as { configOptions?: ConfigOption[] }
   }
 
   /**

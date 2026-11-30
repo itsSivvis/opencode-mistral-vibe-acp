@@ -88,27 +88,45 @@ export function shutdown() {
  * Probe the agent: handshake plus one throwaway session whose config options
  * become the model inventory. No model call is made, so this works without
  * spending tokens.
+ *
+ * Thinking levels are per model (and only visible once the agent's active
+ * model switched), so the probe walks every model and restores the original
+ * active model afterwards: the selection persists in Vibe's user config and
+ * must not leave the user's default behind.
  */
 export async function probe(connection: AcpConnection, signal: AbortSignal): Promise<Catalog> {
   const initialize = connection.initializeResult
   if (!initialize) throw new Error("Mistral Vibe ACP was not initialized")
   const session = await connection.sessionNew(cwd(), signal)
   try {
-    const models = select(session.configOptions, "model").map((option) => ({
-      id: option.value,
-      name: option.name,
-      description: option.description,
-    }))
-    const thinking = select(session.configOptions, "thinking").map((option) => ({
-      id: option.value,
-      name: option.name,
-    }))
+    const options = select(session.configOptions, "model")
+    const active = session.configOptions?.find((option) => option.id === "model")?.currentValue
+    const models: Catalog["models"] = []
+    for (const option of options) {
+      const current = option.value === active
+      const configOptions = current
+        ? session.configOptions
+        : (await connection.setConfig(session.sessionId, "model", option.value, signal)).configOptions
+      models.push({
+        id: option.value,
+        name: option.name,
+        description: option.description,
+        thinking: select(configOptions, "thinking").map((level) => ({
+          id: level.value,
+          name: level.name,
+        })),
+      })
+    }
+    if (active !== undefined) {
+      const last = models.at(-1)?.id
+      if (last !== undefined && last !== active)
+        await connection.setConfig(session.sessionId, "model", active, signal).catch(() => {})
+    }
     return {
       type: "catalog" as const,
       agent: initialize.agentInfo,
       images: initialize.promptCapabilities.image,
       models,
-      thinking,
     }
   } finally {
     await connection.closeSession(session.sessionId).catch(() => {})
