@@ -3,6 +3,7 @@ import { delimiter, join } from "node:path"
 import { homedir } from "node:os"
 import { AcpConnection } from "./acp.js"
 import { select, type Catalog } from "./catalog.js"
+import { pickerModels } from "./picker.js"
 
 /** Locate the vibe-acp executable. */
 export async function locate(): Promise<string> {
@@ -126,7 +127,7 @@ export async function probe(connection: AcpConnection, signal: AbortSignal): Pro
       type: "catalog" as const,
       agent: initialize.agentInfo,
       images: initialize.promptCapabilities.image,
-      models,
+      models: await pickerModels(models),
     }
   } finally {
     await connection.closeSession(session.sessionId).catch(() => {})

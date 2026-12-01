@@ -15,6 +15,7 @@ export const Catalog = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
+      context: z.number().int().positive().optional(),
       description: z.string().optional(),
       // Thinking levels as the agent reports them for this model; models may
       // differ (e.g. DeepSeek offers none/low/high/xhigh/max, Mistral off/high).

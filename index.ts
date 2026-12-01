@@ -41,23 +41,27 @@ export default Plugin.define({
     await ctx.provider.transform((editor) => {
       editor.add({
         info: { ...Provider.Info.empty(id), name: "Mistral Vibe (ACP)", package: `aisdk:${PACKAGE}` },
-        models: catalog.models.map((model) => ({
-          ...Model.Info.default(id, Model.ID.make(model.id)),
-          // The bridge plugin may list the same model under the same display
-          // name; the (ACP) suffix keeps the fallback identifiable in /models.
-          name: `${model.name} (ACP)`,
-          enabled: true,
-          capabilities: {
-            tools: true,
-            input: catalog.images ? ["text", "image"] : ["text"],
-            output: ["text"],
-          },
-          variants: model.thinking.map((option) => ({
-            id: Model.VariantID.make(option.id),
-            settings: { thinking: option.id },
-          })),
-          cost: apiCost(model.id),
-        })),
+        models: catalog.models.map((model) => {
+          const defaults = Model.Info.default(id, Model.ID.make(model.id))
+          return {
+            ...defaults,
+            limit: { ...defaults.limit, context: model.context ?? defaults.limit.context },
+            // The bridge plugin may list the same model under the same display
+            // name; the (ACP) suffix keeps the fallback identifiable in /models.
+            name: `${model.name} (ACP)`,
+            enabled: true,
+            capabilities: {
+              tools: true,
+              input: catalog.images ? ["text", "image"] : ["text"],
+              output: ["text"],
+            },
+            variants: model.thinking.map((option) => ({
+              id: Model.VariantID.make(option.id),
+              settings: { thinking: option.id },
+            })),
+            cost: apiCost(model.id),
+          }
+        }),
       })
     })
     await ctx.integration.transform((editor) => {

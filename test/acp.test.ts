@@ -89,7 +89,7 @@ test("probe discovers per-model thinking levels and restores the active model", 
   const connection = agent()
   await connection.start()
   const catalog = Catalog.parse(await probe(connection, new AbortController().signal))
-  expect(catalog.models).toEqual([
+  expect(catalog.models).toMatchObject([
     {
       id: "mistral-medium-3.5",
       name: "Mistral Medium 3.5",

@@ -40,6 +40,10 @@ distinguishable from the bridge plugin's models. Reconnect to refresh the
 inventory after changing Vibe's user model configuration. `/reload` reloads
 the plugin configuration.
 
+When ACP advertises multiple models with the same name, the picker includes the context window, e.g. `1M ctx` or `256K ctx`. Sizes come from Vibe's local `model_catalog_cache.json`. If the size is unavailable or identical, the picker includes the model ID so the entries remain distinguishable.
+
+The provider also reports each known context size as OpenCode's numeric model limit, including for uniquely named models. OpenCode uses this limit for its context meter and automatic compaction. Vibe's own compaction threshold is separate and can be lower than the model's maximum.
+
 ### Model discovery and refresh
 
 The ACP agent exposes its model inventory as a session config option. By
