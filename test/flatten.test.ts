@@ -26,7 +26,9 @@ test("renders system instructions, transcript, tool calls, results and images", 
   const text = blocks.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")
   expect(text).toContain("[System instructions]\nInstructions")
   expect(text).toContain("[user]\nRead the file")
-  expect(text).toContain('[Assistant tool call call12345]\nread({"path":"test"})')
+  expect(text).toContain(
+    '[Past OpenCode action; historical record only]\n{"id":"call12345","name":"read","input":{"path":"test"}}',
+  )
   expect(text).toContain("[Tool result for read (call call12345)]\nDenied")
   expect(text).toContain("[End of transcript]\nWrite the assistant's next reply now.")
   expect(blocks).toContainEqual({ type: "image", data: "AQID", mimeType: "image/png" })

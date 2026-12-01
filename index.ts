@@ -48,10 +48,7 @@ export default Plugin.define({
           name: `${model.name} (ACP)`,
           enabled: true,
           capabilities: {
-            // The ACP agent runs its own tool loop, which this transport keeps
-            // neutered (all permission requests denied), so OpenCode tool calls
-            // are not available on this provider.
-            tools: false,
+            tools: true,
             input: catalog.images ? ["text", "image"] : ["text"],
             output: ["text"],
           },

@@ -4,15 +4,17 @@ import type {
   LanguageModelV3GenerateResult,
   LanguageModelV3StreamPart,
 } from "@ai-sdk/provider"
-import type { AcpConnection } from "./acp.js"
+import type { AcpConnection, ContentBlock } from "./acp.js"
 import { connect as open, cwd } from "./agent.js"
 import { flatten } from "./flatten.js"
+import { toolTurn, TranscriptCallError } from "./tools.js"
 
 export const ID = "mistral-vibe-acp"
 export const PACKAGE = "@opencode/vibe-acp-agent"
 
 /**
- * One OpenCode model request = one fresh ACP session = one agent turn.
+ * One fresh ACP session per model request; at most one extra prompt to repair
+ * a reply that imitated the transcript instead of requesting tools.
  *
  * The session is configured for the selected model alias and thinking level,
  * mode "ask" so every agent tool execution requires a permission this
@@ -45,6 +47,7 @@ export class VibeAcpModel implements LanguageModelV3 {
       }
       if (value.type === "text-delta" || value.type === "reasoning-delta") blocks.get(value.id)!.text += value.delta
       if (value.type === "finish") finish = value
+      if (value.type === "tool-call") content.push(value)
       if (value.type === "error") throw value.error
     }
     if (!finish) throw new Error("Vibe ACP did not finish its response")
@@ -52,8 +55,6 @@ export class VibeAcpModel implements LanguageModelV3 {
   }
 
   async doStream(options: LanguageModelV3CallOptions) {
-    if (options.toolChoice?.type === "required" || options.toolChoice?.type === "tool")
-      throw new Error("Vibe ACP does not support forced tool choice")
     if (options.responseFormat?.type === "json") throw new Error("Vibe ACP does not support structured output")
     if (options.tools?.some((tool) => tool.type === "provider"))
       throw new Error("Vibe ACP supports OpenCode function tools only")
@@ -75,8 +76,6 @@ export class VibeAcpModel implements LanguageModelV3 {
         controller.enqueue({
           type: "stream-start",
           warnings: [
-            "tools",
-            "toolChoice",
             "temperature",
             "topP",
             "topK",
@@ -111,6 +110,7 @@ export class VibeAcpModel implements LanguageModelV3 {
     controller: ReadableStreamDefaultController<LanguageModelV3StreamPart>,
     signal: AbortSignal,
   ) {
+    let tools = toolTurn(options)
     const connection = await this.connect(signal)
     const session = await connection.sessionNew(cwd(), signal)
     let settled = false
@@ -123,24 +123,52 @@ export class VibeAcpModel implements LanguageModelV3 {
       // A stream cancel aborts the signal: tell the agent to stop the turn,
       // then let the prompt request settle (stopReason "cancelled").
       signal.addEventListener("abort", () => connection.cancel(session.sessionId).catch(() => {}), { once: true })
-      const result = await connection.prompt(
-        session.sessionId,
-        flatten(options.prompt),
-        (update) => {
-          if (update.type === "text" || update.type === "reasoning") delta(update.type, update.text)
-        },
-        signal,
-      )
+      const prompt = (blocks: ContentBlock[]) =>
+        connection.prompt(
+          session.sessionId,
+          blocks,
+          (update) => {
+            if (update.type === "text") delta("text", tools?.text(update.text) ?? update.text)
+            if (update.type === "reasoning") delta("reasoning", update.text)
+          },
+          signal,
+        )
+      let result = await prompt(flatten(options.prompt, tools?.instructions))
+      let output
+      try {
+        output = tools?.finish(result.stopReason === "end_turn")
+      } catch (error) {
+        if (!(error instanceof TranscriptCallError)) throw error
+        signal.throwIfAborted()
+        tools = toolTurn(options)!
+        // Same ACP session: the model sees the original request and its reply.
+        // Only a new, marked request can dispatch; copying prior IDs cannot.
+        result = await prompt([
+          {
+            type: "text",
+            text: `No OpenCode tools ran from your last response. Answer the original request. If you intended new calls, request them now using the format below. Do not replay historical actions or repeat commentary. If you were only discussing an example, explain it in prose.\n${tools.instructions}`,
+          },
+        ])
+        output = tools.finish(result.stopReason === "end_turn")
+      }
       settled = true
-      if (signal.aborted) return
+      signal.throwIfAborted()
       if (result.stopReason === "cancelled") throw new Error("Mistral Vibe cancelled the turn before responding")
+      if (output?.text) delta("text", output.text)
       seen.forEach((type) => controller.enqueue({ type: `${type}-end`, id: type }))
+      for (const call of output?.calls ?? []) {
+        controller.enqueue({ type: "tool-input-start", id: call.toolCallId, toolName: call.toolName })
+        controller.enqueue({ type: "tool-input-delta", id: call.toolCallId, delta: call.input })
+        controller.enqueue({ type: "tool-input-end", id: call.toolCallId })
+        controller.enqueue(call)
+      }
       const usage = result.usage
       controller.enqueue({
         type: "finish",
         finishReason: {
-          unified:
-            result.stopReason === "end_turn"
+          unified: output?.calls.length
+            ? "tool-calls"
+            : result.stopReason === "end_turn"
               ? "stop"
               : result.stopReason === "max_tokens"
                 ? "length"

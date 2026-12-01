@@ -17,8 +17,15 @@ nothing else. All tool calls were already executed by the other harness and
 their results are part of the transcript; do not run tools, do not modify
 files. Reply in the conversation's language.`
 
-export function flatten(prompt: LanguageModelV3Prompt): ContentBlock[] {
-  const blocks: ContentBlock[] = [{ type: "text", text: PREAMBLE }]
+export function flatten(prompt: LanguageModelV3Prompt, toolInstructions?: string): ContentBlock[] {
+  const blocks: ContentBlock[] = [
+    {
+      type: "text",
+      text: toolInstructions
+        ? "Continue the OpenCode transcript below. Follow the tool-request format after the transcript. Do not execute tools yourself."
+        : PREAMBLE,
+    },
+  ]
   const system = prompt
     .flatMap((message) => (message.role === "system" && message.content ? [message.content] : []))
     .join("\n\n")
@@ -49,7 +56,9 @@ export function flatten(prompt: LanguageModelV3Prompt): ContentBlock[] {
         )
       }
       if (part.type === "tool-call")
-        text.push(`[Assistant tool call ${part.toolCallId}]\n${part.toolName}(${JSON.stringify(part.input)})`)
+        text.push(
+          `[Past OpenCode action; historical record only]\n${JSON.stringify({ id: part.toolCallId, name: part.toolName, input: part.input })}`,
+        )
       // Reasoning parts are the model's internal scratchpad, not conversation.
     }
     for (const block of text) blocks.push({ type: "text", text: block })
@@ -57,7 +66,7 @@ export function flatten(prompt: LanguageModelV3Prompt): ContentBlock[] {
   }
   blocks.push({
     type: "text",
-    text: "[End of transcript]\nWrite the assistant's next reply now.",
+    text: `[End of transcript]\n${toolInstructions ?? "Write the assistant's next reply now."}`,
   })
   return blocks
 }

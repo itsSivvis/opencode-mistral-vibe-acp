@@ -76,7 +76,7 @@ const configOptions = (sessionId: string) => {
 const update = (sessionId: string, body: Record<string, unknown>) =>
   send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: body } })
 
-async function handlePrompt(id: number, params: { sessionId?: string }) {
+async function handlePrompt(id: number, params: { sessionId?: string; prompt?: { text?: string }[] }) {
   const sessionId = params.sessionId!
   prompts++
   if (env.MOCK_CRASH === "1") {
@@ -84,6 +84,26 @@ async function handlePrompt(id: number, params: { sessionId?: string }) {
     process.exit(1)
   }
   if (env.MOCK_ERROR === "1") return fail(id, "Vibe is not logged in. Run vibe --setup.")
+  if (env.MOCK_TOOL) {
+    const instructions = params.prompt?.at(-1)?.text ?? ""
+    const marker = instructions.match(/^OPENCODE_CALLS_[\w-]+$/m)?.[0]
+    if (marker) {
+      if (env.MOCK_HISTORY && (prompts === 1 || env.MOCK_HISTORY === "repeat")) {
+        for (const text of [
+          "Ich prüfe das.[Assis",
+          'tant tool call old-id] shell({"command":"bun run test"})\n\n',
+          '[Assistant tool call other-id] shell({"command":"bun run typecheck"})',
+        ])
+          update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text } })
+        return reply(id, { stopReason: "end_turn" })
+      }
+      const call = { name: env.MOCK_TOOL, arguments: { path: "test" } }
+      const list = env.MOCK_TOOL_PREFIX ? [call, { ...call, arguments: { path: "test2" } }] : [call]
+      for (const chunk of [env.MOCK_TOOL_PREFIX ?? "\n", "OPEN", "CODE_", marker.slice(9), "\n", JSON.stringify(list)])
+        update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } })
+      return reply(id, { stopReason: env.MOCK_STOP ?? "end_turn" })
+    }
+  }
   if (env.MOCK_PERMISSION === "1" && prompts === 1) {
     const reply = new Promise<unknown>((resolve) => permissionReplies.set(nextServerRequest, resolve))
     send({

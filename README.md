@@ -70,17 +70,15 @@ persistent agent process. Every OpenCode model request:
 1. creates a fresh ACP session in that process,
 2. configures mode **ask**, the selected **model** alias, the **thinking**
    level and optional **max_tokens**,
-3. sends the flattened conversation as one prompt,
+3. sends the flattened conversation and available OpenCode function schemas as one prompt,
 4. streams `agent_thought_chunk` / `agent_message_chunk` updates back to
    OpenCode live, and
 5. closes the session.
 
 OpenCode stays the only harness in charge:
 
-- **All permission requests are denied.** In mode `ask` every agent tool
-  execution needs approval, which this transport never grants, so `vibe-acp`
-  can read but never modify anything, and the ACP agent degrades to a text
-  model transport.
+- **OpenCode executes the requested functions** with its normal permission checks. The model can end its answer with a turn-specific marker followed by a JSON list of calls. Any introductory text streams normally, even if the marker directly follows the last sentence. The adapter converts the complete list into AI SDK tool calls; OpenCode sends their results in the next turn.
+- The plugin denies all `session/request_permission` requests from Vibe. Vibe's own tool updates are not forwarded as OpenCode calls.
 - Client-side capabilities (filesystem, terminal, elicitation, MCP) are not
   offered.
 - Credentials are resolved by Vibe inside the agent process; the plugin never
@@ -96,9 +94,8 @@ native, but it must be re-verified on every Vibe release. ACP is a **public,
 versioned protocol**; as long as `vibe-acp` speaks protocol version 1, this
 fallback keeps working. The trade-offs:
 
-- The whole conversation travels as one textual transcript ("flattening");
-  there is no native tool-call round-trip, so this provider reports
-  `tools: false` and OpenCode sessions on it run without OpenCode tools.
+- Function calls use a reply format inside ACP text, not native ACP `tool_call` notifications. Reliability depends on the selected model following the format. Malformed marked calls and unlisted tool names fail the turn; incomplete turns never dispatch calls.
+- Prior tool calls are labeled as historical records. If the model imitates the old `[Assistant tool call …]` transcript syntax, the adapter asks once in the same ACP session for a fresh request. This costs an extra model turn; the copied commands themselves are never dispatched.
 - The ACP agent wraps the model in Vibe's own harness and system prompt, so
   responses follow Vibe's product behavior, not OpenCode's system prompt
   verbatim.
@@ -119,7 +116,7 @@ Set these in the **server's environment**, not just the terminal client.
 
 - Local-server integration; not registered in remote workspaces.
 - Text and reasoning streaming, image input, token and cache-read usage.
-- No OpenCode tool calls, no structured output, no forced tool choice; other
+- OpenCode function tools and auto, none, required or named tool choice are supported. No provider-defined tools or structured output; other
   sampling settings produce stream warnings. PDF/audio input is not supported.
 - Only Vibe's Mistral-hosted models as offered by `vibe-acp` (typically the
   Vibe default configuration); the model catalog is not curated.
@@ -151,6 +148,7 @@ Opt-in checks against a real installed `vibe-acp`:
 ```sh
 bun run test/smoke-real.ts   # handshake + probe session, no model call, free
 bun run test/live-real.ts    # one tiny real model call, costs tokens
+bun run test/live-tools.ts <model-alias>  # result round trip, then two fresh tool calls with history
 ```
 
 To load a development checkout, put its absolute directory path in `plugins`

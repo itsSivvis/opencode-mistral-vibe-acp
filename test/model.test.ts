@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test"
 import type { LanguageModelV3CallOptions } from "@ai-sdk/provider"
 import { AcpConnection } from "../src/acp.js"
 import { ID, VibeAcpModel } from "../src/model.js"
-import { flatten } from "../src/flatten.js"
 
 const open: AcpConnection[] = []
 
@@ -21,6 +20,58 @@ afterEach(() => {
 })
 
 const ask: LanguageModelV3CallOptions = { prompt: [{ role: "user", content: [{ type: "text", text: "Hi" }] }] }
+const tools: LanguageModelV3CallOptions["tools"] = [{ type: "function", name: "read", inputSchema: { type: "object" } }]
+
+test("turns fragmented ACP text into an OpenCode tool call, without leaking the wire format", async () => {
+  const { model } = await fixture({ MOCK_TOOL: "read" })
+  const response = await model.doGenerate({ ...ask, tools, toolChoice: { type: "tool", toolName: "read" } })
+  expect(response.finishReason.unified).toBe("tool-calls")
+  expect(response.content).toEqual([
+    { type: "tool-call", toolName: "read", toolCallId: expect.any(String), input: '{"path":"test"}' },
+  ])
+  const disabled = await model.doGenerate({ ...ask, tools, toolChoice: { type: "none" } })
+  expect(disabled.finishReason.unified).toBe("stop")
+})
+
+test("keeps commentary and emits both calls when the marker directly follows a sentence", async () => {
+  const text = "Ich prüfe den lokalen Repo-Status und hole zuerst den aktuellen Stand vom Remote."
+  const { model } = await fixture({ MOCK_TOOL: "shell", MOCK_TOOL_PREFIX: text })
+  const result = await model.doGenerate({ ...ask, tools: [{ ...tools[0]!, name: "shell" }] })
+  expect(result.finishReason.unified).toBe("tool-calls")
+  expect(result.content).toEqual([
+    { type: "text", text },
+    ...["test", "test2"].map((path) => ({
+      type: "tool-call" as const,
+      toolName: "shell",
+      toolCallId: expect.any(String),
+      input: JSON.stringify({ path }),
+    })),
+  ])
+})
+
+test("rejects unknown calls and never executes a truncated response", async () => {
+  const { model } = await fixture({ MOCK_TOOL: "other" })
+  await expect(model.doGenerate({ ...ask, tools })).rejects.toThrow("unavailable")
+  const limited = await fixture({ MOCK_TOOL: "read", MOCK_STOP: "max_tokens" })
+  const result = await limited.model.doGenerate({ ...ask, tools })
+  expect(result.finishReason.unified).toBe("length")
+  expect(result.content.some((part) => part.type === "tool-call")).toBe(false)
+})
+
+test("repairs transcript imitations without forwarding their commands or IDs", async () => {
+  const { model } = await fixture({ MOCK_TOOL: "read", MOCK_HISTORY: "once" })
+  const result = await model.doGenerate({ ...ask, tools })
+  expect(result.content).toEqual([
+    { type: "text", text: "Ich prüfe das." },
+    { type: "tool-call", toolName: "read", input: '{"path":"test"}', toolCallId: expect.any(String) },
+  ])
+  expect(result.finishReason.unified).toBe("tool-calls")
+})
+
+test("stops after one unsuccessful transcript repair", async () => {
+  const { model } = await fixture({ MOCK_TOOL: "read", MOCK_HISTORY: "repeat" })
+  await expect(model.doGenerate({ ...ask, tools })).rejects.toThrow("transcript notation")
+})
 
 test("maps chunks to reasoning and text with cache usage", async () => {
   const { connection, model } = await fixture()
