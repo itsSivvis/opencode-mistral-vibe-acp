@@ -28,7 +28,7 @@ export function toolTurn({ tools = [], toolChoice }: LanguageModelV3CallOptions)
 To request tool execution in OpenCode, write exactly this marker on the first line and a JSON array on the next line, without Markdown, commentary or any other text:
 ${marker}
 [{"name":"FUNCTION_NAME","arguments":{}}]
-Use the listed names and schemas. Encode arguments as valid JSON, escaping double quotes inside string values. Never use Vibe's own tools. OpenCode will return the results on the next turn. Reply in the conversation's language. ${required ? "You must request a function now." : "If no function is needed, reply normally."}`,
+Use the listed names and schemas. Encode arguments as valid JSON, escaping double quotes inside string values. These functions are supplied by OpenCode via this text protocol, not registered as top-level tools in Vibe. If a function is needed, emit the marked request directly. An unavailable Vibe tool is not an OpenCode denial. Report an OpenCode failure only from the actual returned tool result; respect any denial in that result. Reply in the conversation's language. ${required ? "You must request a function now." : "If no function is needed, reply normally."}`,
     text(chunk: string): string {
       pending += chunk
       if (collecting) return ""
@@ -73,16 +73,13 @@ Use the listed names and schemas. Encode arguments as valid JSON, escaping doubl
       } catch {
         throw new ToolFormatError("Vibe ACP returned invalid JSON in the tool request")
       }
-      if (!Array.isArray(items) || !items.length) throw new Error("Invalid Vibe ACP tool call list")
-      const calls = items.map((item): ToolCall => {
-        if (
-          !item ||
-          !names.has(item.name) ||
-          !item.arguments ||
-          typeof item.arguments !== "object" ||
-          Array.isArray(item.arguments)
-        )
-          throw new Error("Invalid or unavailable Vibe ACP tool call")
+      if (!Array.isArray(items) || !items.length)
+        throw new ToolFormatError("Expected a nonempty JSON array of tool calls")
+      const calls = items.map((item, index): ToolCall => {
+        if (!names.has(item?.name))
+          throw new ToolFormatError(`Tool call ${index + 1} has an unavailable name; use an exact listed function name`)
+        if (!item.arguments || typeof item.arguments !== "object" || Array.isArray(item.arguments))
+          throw new ToolFormatError(`Tool call ${index + 1} needs an arguments object, not an array or string`)
         return {
           type: "tool-call",
           toolCallId: randomUUID(),

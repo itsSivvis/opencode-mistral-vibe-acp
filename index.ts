@@ -40,7 +40,12 @@ export default Plugin.define({
     let catalog = saved.success ? saved.data : EMPTY
     await ctx.provider.transform((editor) => {
       editor.add({
-        info: { ...Provider.Info.empty(id), name: "Mistral Vibe (ACP)", package: `aisdk:${PACKAGE}`, canonical: Provider.ID.make("mistral") },
+        info: {
+          ...Provider.Info.empty(id),
+          name: "Mistral Vibe (ACP)",
+          package: `aisdk:${PACKAGE}`,
+          canonical: Provider.ID.make("mistral"),
+        },
         models: catalog.models.map((model) => {
           const defaults = Model.Info.default(id, Model.ID.make(model.id))
           return {

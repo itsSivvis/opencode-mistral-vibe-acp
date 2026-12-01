@@ -88,6 +88,15 @@ async function handlePrompt(id: number, params: { sessionId?: string; prompt?: {
     const instructions = params.prompt?.at(-1)?.text ?? ""
     const marker = instructions.match(/^OPENCODE_CALLS_[\w-]+$/m)?.[0]
     if (marker) {
+      if (env.MOCK_BAD_BATCH && prompts <= Number(env.MOCK_BAD_BATCH)) {
+        const valid = { name: env.MOCK_TOOL, arguments: { path: "must-not-dispatch" } }
+        const invalid = prompts === 1 ? { ...valid, name: "unknown" } : { ...valid, arguments: "bad" }
+        update(sessionId, {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: `${marker}\n${JSON.stringify([valid, invalid])}` },
+        })
+        return reply(id, { stopReason: "end_turn" })
+      }
       if (env.MOCK_FORMAT && (prompts === 1 || env.MOCK_FORMAT === "repeat")) {
         const token = env.MOCK_FORMAT === "typo" ? marker.replace("OPENCODE", "OPEN_CODE") : marker
         for (const text of [

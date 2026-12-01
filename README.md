@@ -98,8 +98,8 @@ native, but it must be re-verified on every Vibe release. ACP is a **public,
 versioned protocol**; as long as `vibe-acp` speaks protocol version 1, this
 fallback keeps working. The trade-offs:
 
-- Function calls use a reply format inside ACP text, not native ACP `tool_call` notifications. Unlisted tool names fail the turn; incomplete turns never dispatch calls.
-- If the model imitates the old `[Assistant tool call …]` transcript syntax, misspells the current marker as `OPEN_CODE_CALLS_…`, or produces invalid JSON after the marker, the adapter asks once in the same ACP session for a fresh request. This costs an extra model turn. Only a valid new request can dispatch; malformed shell commands are never reconstructed or executed.
+- Function calls use a reply format inside ACP text, not native ACP `tool_call` notifications. Incomplete turns never dispatch calls.
+- If a complete request contains invalid JSON, an unavailable function name or a malformed argument object, the adapter asks for a correction in the same ACP session. It also recognizes the old `[Assistant tool call …]` transcript syntax and a misspelled `OPEN_CODE_CALLS_…` marker for the current turn. There are at most two extra model turns; on the last attempt it asks for just the first needed call. No part of a rejected batch executes. Persistent format failures are reported to OpenCode.
 - The ACP agent wraps the model in Vibe's own harness and system prompt, so
   responses follow Vibe's product behavior, not OpenCode's system prompt
   verbatim.

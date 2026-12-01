@@ -68,9 +68,23 @@ test("repairs transcript imitations without forwarding their commands or IDs", a
   expect(result.finishReason.unified).toBe("tool-calls")
 })
 
-test("stops after one unsuccessful transcript repair", async () => {
+test("reports a persistent transcript imitation", async () => {
   const { model } = await fixture({ MOCK_TOOL: "read", MOCK_HISTORY: "repeat" })
   await expect(model.doGenerate({ ...ask, tools })).rejects.toThrow("transcript notation")
+})
+
+test("repairs unknown names and invalid arguments without dispatching partial batches", async () => {
+  const { model } = await fixture({ MOCK_TOOL: "read", MOCK_BAD_BATCH: "2" })
+  const response = await model.doGenerate({ ...ask, tools })
+  expect(response.content).toEqual([
+    { type: "tool-call", toolName: "read", toolCallId: expect.any(String), input: '{"path":"test"}' },
+  ])
+  expect(response.finishReason.unified).toBe("tool-calls")
+})
+
+test("never asks for a fourth attempt even if it would succeed", async () => {
+  const { model } = await fixture({ MOCK_TOOL: "read", MOCK_BAD_BATCH: "3" })
+  await expect(model.doGenerate({ ...ask, tools })).rejects.toThrow("arguments object")
 })
 
 for (const format of ["typo", "invalid-json"]) {

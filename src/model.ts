@@ -13,8 +13,8 @@ export const ID = "mistral-vibe-acp"
 export const PACKAGE = "@opencode/vibe-acp-agent"
 
 /**
- * One fresh ACP session per model request; at most one extra prompt to repair
- * a reply that imitated the transcript instead of requesting tools.
+ * One fresh ACP session per model request; at most two extra prompts to repair
+ * a malformed tool request before reporting an error to OpenCode.
  *
  * The session is configured for the selected model alias and thinking level,
  * mode "ask" so every agent tool execution requires a permission this
@@ -135,10 +135,15 @@ export class VibeAcpModel implements LanguageModelV3 {
         )
       let result = await prompt(flatten(options.prompt, tools?.instructions))
       let output
-      try {
-        output = tools?.finish(result.stopReason === "end_turn")
-      } catch (error) {
-        if (!(error instanceof ToolFormatError)) throw error
+      for (let repairs = 0; ; repairs++) {
+        let problem: string
+        try {
+          output = tools?.finish(result.stopReason === "end_turn")
+          break
+        } catch (error) {
+          if (!(error instanceof ToolFormatError) || repairs >= 2) throw error
+          problem = error.message
+        }
         signal.throwIfAborted()
         tools = toolTurn(options)!
         // Same ACP session: the model sees the original request and its reply.
@@ -146,10 +151,9 @@ export class VibeAcpModel implements LanguageModelV3 {
         result = await prompt([
           {
             type: "text",
-            text: `${error.message}. No OpenCode tools ran from your last response. Answer the original request. If you intended new calls, request them now using the exact new marker and valid JSON below. Do not replay historical actions or repeat commentary. If you were only discussing an example, explain it in prose.\n${tools.instructions}`,
+            text: `${problem}. No OpenCode tools ran from your last response. Answer the original request. If you intended new calls, use the exact new marker and valid JSON below. ${repairs === 1 ? "For this final correction, request just the first needed function; leave the others until after its result. " : ""}Do not replay historical actions or repeat commentary. If you were only discussing an example, explain it in prose.\n${tools.instructions}`,
           },
         ])
-        output = tools.finish(result.stopReason === "end_turn")
       }
       settled = true
       signal.throwIfAborted()
