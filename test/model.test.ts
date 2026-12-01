@@ -73,6 +73,23 @@ test("stops after one unsuccessful transcript repair", async () => {
   await expect(model.doGenerate({ ...ask, tools })).rejects.toThrow("transcript notation")
 })
 
+for (const format of ["typo", "invalid-json"]) {
+  test(`requests a fresh call on ${format} without emitting broken shell arguments`, async () => {
+    const { model } = await fixture({ MOCK_TOOL: "read", MOCK_FORMAT: format })
+    const response = await model.doGenerate({ ...ask, tools })
+    expect(response.finishReason.unified).toBe("tool-calls")
+    expect(response.content).toEqual([
+      { type: "text", text: "Benachrichtigung:" },
+      { type: "tool-call", toolName: "read", toolCallId: expect.any(String), input: '{"path":"test"}' },
+    ])
+  })
+}
+
+test("fails explicitly if the corrected payload is still invalid JSON", async () => {
+  const { model } = await fixture({ MOCK_TOOL: "read", MOCK_FORMAT: "repeat" })
+  await expect(model.doGenerate({ ...ask, tools })).rejects.toThrow("invalid JSON")
+})
+
 test("maps chunks to reasoning and text with cache usage", async () => {
   const { connection, model } = await fixture()
   const response = await model.doGenerate(ask)

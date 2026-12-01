@@ -88,6 +88,17 @@ async function handlePrompt(id: number, params: { sessionId?: string; prompt?: {
     const instructions = params.prompt?.at(-1)?.text ?? ""
     const marker = instructions.match(/^OPENCODE_CALLS_[\w-]+$/m)?.[0]
     if (marker) {
+      if (env.MOCK_FORMAT && (prompts === 1 || env.MOCK_FORMAT === "repeat")) {
+        const token = env.MOCK_FORMAT === "typo" ? marker.replace("OPENCODE", "OPEN_CODE") : marker
+        for (const text of [
+          "Benachrichtigung:",
+          token.slice(0, -1),
+          token.slice(-1),
+          '\n[{"name":"shell","arguments":{"command":"curl -H "Title: Test""}}]',
+        ])
+          update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text } })
+        return reply(id, { stopReason: "end_turn" })
+      }
       if (env.MOCK_HISTORY && (prompts === 1 || env.MOCK_HISTORY === "repeat")) {
         for (const text of [
           "Ich prüfe das.[Assis",

@@ -7,7 +7,7 @@ import type {
 import type { AcpConnection, ContentBlock } from "./acp.js"
 import { connect as open, cwd } from "./agent.js"
 import { flatten } from "./flatten.js"
-import { toolTurn, TranscriptCallError } from "./tools.js"
+import { toolTurn, ToolFormatError } from "./tools.js"
 
 export const ID = "mistral-vibe-acp"
 export const PACKAGE = "@opencode/vibe-acp-agent"
@@ -138,7 +138,7 @@ export class VibeAcpModel implements LanguageModelV3 {
       try {
         output = tools?.finish(result.stopReason === "end_turn")
       } catch (error) {
-        if (!(error instanceof TranscriptCallError)) throw error
+        if (!(error instanceof ToolFormatError)) throw error
         signal.throwIfAborted()
         tools = toolTurn(options)!
         // Same ACP session: the model sees the original request and its reply.
@@ -146,7 +146,7 @@ export class VibeAcpModel implements LanguageModelV3 {
         result = await prompt([
           {
             type: "text",
-            text: `No OpenCode tools ran from your last response. Answer the original request. If you intended new calls, request them now using the format below. Do not replay historical actions or repeat commentary. If you were only discussing an example, explain it in prose.\n${tools.instructions}`,
+            text: `${error.message}. No OpenCode tools ran from your last response. Answer the original request. If you intended new calls, request them now using the exact new marker and valid JSON below. Do not replay historical actions or repeat commentary. If you were only discussing an example, explain it in prose.\n${tools.instructions}`,
           },
         ])
         output = tools.finish(result.stopReason === "end_turn")

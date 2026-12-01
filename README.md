@@ -82,7 +82,7 @@ persistent agent process. Every OpenCode model request:
 OpenCode stays the only harness in charge:
 
 - **OpenCode executes the requested functions** with its normal permission checks. The model can end its answer with a turn-specific marker followed by a JSON list of calls. Any introductory text streams normally, even if the marker directly follows the last sentence. The adapter converts the complete list into AI SDK tool calls; OpenCode sends their results in the next turn.
-- The plugin denies all `session/request_permission` requests from Vibe. Vibe's own tool updates are not forwarded as OpenCode calls.
+- The plugin starts its ACP child with `VIBE_DISABLED_TOOLS=["*"]` and denies all `session/request_permission` requests from Vibe. OpenCode tools still use OpenCode's normal permissions. The standalone Vibe CLI configuration is unchanged.
 - Client-side capabilities (filesystem, terminal, elicitation, MCP) are not
   offered.
 - Credentials are resolved by Vibe inside the agent process; the plugin never
@@ -98,8 +98,8 @@ native, but it must be re-verified on every Vibe release. ACP is a **public,
 versioned protocol**; as long as `vibe-acp` speaks protocol version 1, this
 fallback keeps working. The trade-offs:
 
-- Function calls use a reply format inside ACP text, not native ACP `tool_call` notifications. Reliability depends on the selected model following the format. Malformed marked calls and unlisted tool names fail the turn; incomplete turns never dispatch calls.
-- Prior tool calls are labeled as historical records. If the model imitates the old `[Assistant tool call …]` transcript syntax, the adapter asks once in the same ACP session for a fresh request. This costs an extra model turn; the copied commands themselves are never dispatched.
+- Function calls use a reply format inside ACP text, not native ACP `tool_call` notifications. Unlisted tool names fail the turn; incomplete turns never dispatch calls.
+- If the model imitates the old `[Assistant tool call …]` transcript syntax, misspells the current marker as `OPEN_CODE_CALLS_…`, or produces invalid JSON after the marker, the adapter asks once in the same ACP session for a fresh request. This costs an extra model turn. Only a valid new request can dispatch; malformed shell commands are never reconstructed or executed.
 - The ACP agent wraps the model in Vibe's own harness and system prompt, so
   responses follow Vibe's product behavior, not OpenCode's system prompt
   verbatim.

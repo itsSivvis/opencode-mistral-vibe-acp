@@ -58,14 +58,17 @@ export function release() {
  * call, so a broken connection never poisons later requests.
  */
 export async function connect(signal: AbortSignal): Promise<AcpConnection> {
-  const env = JSON.stringify(process.env)
+  // The actual functions belong to OpenCode. Don't offer a second shell or
+  // filesystem inside Vibe, where permission requests would be denied.
+  const childEnv = { ...process.env, VIBE_DISABLED_TOOLS: '["*"]' }
+  const env = JSON.stringify(childEnv)
   if (store.current && store.current.connection.alive && store.current.env === env) return store.current.connection
   store.current?.connection.kill()
   store.current = undefined
   try {
     if (!store.starting) {
       store.starting = (async () => {
-        const connection = new AcpConnection(await locate())
+        const connection = new AcpConnection(await locate(), [], childEnv)
         await connection.start(signal)
         return connection
       })()

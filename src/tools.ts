@@ -3,7 +3,7 @@ import type { LanguageModelV3CallOptions, LanguageModelV3StreamPart } from "@ai-
 
 type ToolCall = Extract<LanguageModelV3StreamPart, { type: "tool-call" }>
 const historyPrefix = "[Assistant tool call "
-export class TranscriptCallError extends Error {}
+export class ToolFormatError extends Error {}
 
 /** Stream commentary up to this turn's marker, then collect its tool-call list. */
 export function toolTurn({ tools = [], toolChoice }: LanguageModelV3CallOptions) {
@@ -17,7 +17,8 @@ export function toolTurn({ tools = [], toolChoice }: LanguageModelV3CallOptions)
     return
   }
   const marker = `OPENCODE_CALLS_${randomUUID()}`
-  const markers = [marker, historyPrefix]
+  const misspelled = marker.replace("OPENCODE_", "OPEN_CODE_")
+  const markers = [marker, misspelled, historyPrefix]
   const names = new Set(functions.map((t) => t.name))
   let pending = ""
   let collecting: string | undefined
@@ -27,7 +28,7 @@ export function toolTurn({ tools = [], toolChoice }: LanguageModelV3CallOptions)
 To request tool execution in OpenCode, write exactly this marker on the first line and a JSON array on the next line, without Markdown, commentary or any other text:
 ${marker}
 [{"name":"FUNCTION_NAME","arguments":{}}]
-Use the listed names and schemas. Never use Vibe's own tools. OpenCode will return the results on the next turn. ${required ? "You must request a function now." : "If no function is needed, reply normally."}`,
+Use the listed names and schemas. Encode arguments as valid JSON, escaping double quotes inside string values. Never use Vibe's own tools. OpenCode will return the results on the next turn. Reply in the conversation's language. ${required ? "You must request a function now." : "If no function is needed, reply normally."}`,
     text(chunk: string): string {
       pending += chunk
       if (collecting) return ""
@@ -43,7 +44,7 @@ Use the listed names and schemas. Never use Vibe's own tools. OpenCode will retu
         return emittedText || prefix.trim() ? prefix : ""
       }
       // The next ACP chunk might complete a marker glued to a sentence.
-      let keep = Math.min(marker.length - 1, pending.length)
+      let keep = Math.min(misspelled.length - 1, pending.length)
       while (keep && !markers.some((token) => keep < token.length && pending.endsWith(token.slice(0, keep)))) keep--
       const end = pending.length - keep
       const text = pending.slice(0, end)
@@ -57,7 +58,7 @@ Use the listed names and schemas. Never use Vibe's own tools. OpenCode will retu
         // Never execute a transcript imitation. Only request a correction for
         // a call-shaped suffix, not an ordinary explanation of the notation.
         if (complete && /^[\w-]+\]\s*[\w.-]+\(\s*\{/.test(pending) && pending.trimEnd().endsWith(")"))
-          throw new TranscriptCallError("Vibe ACP returned transcript notation instead of a current tool request")
+          throw new ToolFormatError("Vibe ACP returned transcript notation instead of a current tool request")
         pending = historyPrefix + pending
         collecting = undefined
       }
@@ -65,7 +66,13 @@ Use the listed names and schemas. Never use Vibe's own tools. OpenCode will retu
         if (complete && required) throw new Error("Vibe ACP did not return the required tool call")
         return { calls: [], text: collecting ? "" : pending }
       }
-      const items: unknown = JSON.parse(pending.trim())
+      if (collecting === misspelled) throw new ToolFormatError("Vibe ACP misspelled the tool request marker")
+      let items: unknown
+      try {
+        items = JSON.parse(pending.trim())
+      } catch {
+        throw new ToolFormatError("Vibe ACP returned invalid JSON in the tool request")
+      }
       if (!Array.isArray(items) || !items.length) throw new Error("Invalid Vibe ACP tool call list")
       const calls = items.map((item): ToolCall => {
         if (
